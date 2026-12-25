@@ -1,7 +1,7 @@
 # MIT + NO CLAUDE License (MITNC-1.0)
 SPDX-License-Identifier: LicenseRef-MITNC-1.0
 
-Copyright (c) 2025 Rudraksh Mishra.
+Copyright (c) 2026 Rudraksh Mishra.
 
 Permission is hereby granted, free of charge, to any person or entity —
 EXCEPT any Excluded Party defined below — obtaining a copy of this
