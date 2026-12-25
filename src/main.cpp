@@ -20,13 +20,13 @@ int main(int argc, char** argv) {
         cerr << "[SERVER] : Bad config: " << e.what() << "\n";
         return 1;
     }
-                
+
     Server server(port, threads);
 
     auto& r = server.get_router();
 
     r.GET(
-        "/", 
+        "/",
         [] (
             const http_request& req,
                   http_response& res,
@@ -35,7 +35,7 @@ int main(int argc, char** argv) {
             res.status_code = 200;
             res.status_txt  = "OK";
             res.body        = "<h1>Hello from Server++ !</h1>";
-            
+
             res.headers["Content-Type"] = "text/html";
         }
     );
@@ -43,7 +43,11 @@ int main(int argc, char** argv) {
     // Explicit OPTIONS handler with CORS headers
     r.OPTIONS(
         "/api/data",
-        [](const http_request&, http_response& res, const route_parameters&) {
+        [] (
+            const http_request&,
+                  http_response& res,
+            const route_parameters&
+        ) {
             res.status_code = 200;
             res.status_txt  = "OK";
             res.headers["Allow"]                        = "GET, POST, OPTIONS";
@@ -56,7 +60,11 @@ int main(int argc, char** argv) {
     // GET /api/data — auto-introspection will also cover OPTIONS for this path
     r.GET(
         "/api/data",
-        [](const http_request&, http_response& res, const route_parameters&) {
+        [] (
+            const http_request&, 
+                  http_response& res, 
+            const route_parameters&
+        ) {
             res.status_code = 200;
             res.status_txt  = "OK";
             res.body        = "{\"msg\":\"hello\"}";
