@@ -14,6 +14,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(SOURCES
     src/main.cpp
     src/net/http_types.cpp
+    src/net/resp.cpp
     src/net/route.cpp
     src/net/router.cpp
     src/net/server.cpp
