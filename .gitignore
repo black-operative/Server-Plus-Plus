@@ -1,5 +1,6 @@
 .cache
-build
+.idea
+build*
 .env
 .claude
 test
