@@ -25,15 +25,15 @@ using route_handler = function<
 >;
 
 struct Route {
-    string         method;
-    regex          path_pattern;
-    vector<string> param_names;
-    route_handler  handler;
+    string         method_;
+    regex          path_pattern_;
+    vector<string> param_names_;
+    route_handler  handler_;
 
     Route(
-        const string& method,
+              string  method,
         const string& path,
-        route_handler& handler
+        route_handler handler
     );
     
     bool match(

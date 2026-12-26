@@ -2,9 +2,9 @@
 
 Router::Router() {
     this->not_found_handler = [] (
-        const http_request&     req, 
-              http_response&    res, 
-        const route_parameters& params
+        const http_request&,
+              http_response& res,
+        const route_parameters&
     ) {
         res.status_code = 404;
         res.status_txt  = "Not Found";
@@ -12,9 +12,9 @@ Router::Router() {
     };
 
     this->error_handler = [] (
-        const http_request&     req, 
-              http_response&    res, 
-        const route_parameters& params
+        const http_request&,
+              http_response& res,
+        const route_parameters&
     ) {
         res.status_code = 500;
         res.status_txt  = "Internal Server Error";
@@ -31,7 +31,7 @@ string Router::path_to_regex(
 
     while (i < path.length()) {
         if (path[i] == ':') {
-            size_t start = ++i;
+            const size_t start = ++i;
             while (i < path.length() && path[i] != '/') i++;
 
             string param_name = path.substr(start, i - start);
@@ -43,21 +43,21 @@ string Router::path_to_regex(
             i++;
         } else {
             if (string(".^$|()[]{}+?\\").find(path[i]) != string::npos) 
-                pattern += "\\";
+                pattern += '\\';
 
             pattern += path[i];
             i++;
         }
     }
 
-    pattern += "$";
+    pattern += '$';
     return pattern;
 }
 
 
 void Router::GET(
-    const string& path, 
-    route_handler handler
+    const string& path,
+    const route_handler& handler
 ) {
     route(
         "GET", 
@@ -68,7 +68,7 @@ void Router::GET(
 
 void Router::POST(
     const string& path, 
-    route_handler handler
+    const route_handler& handler
 ) {
     route(
         "POST", 
@@ -79,7 +79,7 @@ void Router::POST(
 
 void Router::PUT(
     const string& path, 
-    route_handler handler
+    const route_handler& handler
 ) {
     route(
         "PUT", 
@@ -90,7 +90,7 @@ void Router::PUT(
 
 void Router::DELETE(
     const string& path, 
-    route_handler handler
+    const route_handler& handler
 ) {
     route(
         "DELETE", 
@@ -101,7 +101,7 @@ void Router::DELETE(
 
 void Router::PATCH(
     const string& path,
-    route_handler handler
+    const route_handler& handler
 ) {
     route(
         "PATCH",
@@ -112,7 +112,7 @@ void Router::PATCH(
 
 void Router::OPTIONS(
     const string& path,
-    route_handler handler
+    const route_handler& handler
 ) {
     route(
         "OPTIONS",
@@ -124,24 +124,24 @@ void Router::OPTIONS(
 void Router::route(
     const string& method, 
     const string& path, 
-    route_handler handler
+    const route_handler& handler
 ) {
     routes.emplace_back(method, path, handler);
 }
 
-void Router::use(middleware m) {
+void Router::use(const middleware &m) {
     middlewares.push_back(m);
 }
 
-void Router::set_not_found(route_handler handler) {
+void Router::set_not_found(const route_handler& handler) {
     not_found_handler = handler;
 }
 
-void Router::set_error(route_handler handler) {
+void Router::set_error(const route_handler& handler) {
     error_handler = handler;
 }
 
-void Router::handle(const http_request& req, http_response& res) {
+void Router::handle(const http_request& req, http_response& res) const {
     try {
         // Initialize response defaults
         res.version = "HTTP/1.1";
@@ -164,7 +164,7 @@ void Router::handle(const http_request& req, http_response& res) {
                     params
                 )
             ) {
-                route.handler(req, res, params);
+                route.handler_(req, res, params);
                 return;
             }
         }
@@ -173,12 +173,11 @@ void Router::handle(const http_request& req, http_response& res) {
         if (req.method == "OPTIONS") {
             vector<string> allowed;
             for (const auto& r : routes) {
-                route_parameters tmp;
-                if (r.path_matches(req.path, tmp))
-                    allowed.push_back(r.method);
+                if (route_parameters tmp; r.path_matches(req.path, tmp))
+                    allowed.push_back(r.method_);
             }
             if (!allowed.empty()) {
-                allowed.push_back("OPTIONS");
+                allowed.emplace_back("OPTIONS");
                 sort(allowed.begin(), allowed.end());
                 allowed.erase(
                     unique(
@@ -205,7 +204,7 @@ void Router::handle(const http_request& req, http_response& res) {
         not_found_handler(req, res, params);
         
     } catch (...) {
-        route_parameters empty_params;
+        const route_parameters empty_params;
         error_handler(req, res, empty_params);
     }
 }

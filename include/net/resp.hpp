@@ -26,33 +26,33 @@ constexpr int       MAX_DEPTH        = 32;
 
 class RESP_Handler {
     private:
-        string host;
-        string port;
-        string user;
-        string pass;
-        string db;
- 
+        string host_;
+        string port_;
+        string user_;
+        string pass_;
+        string db_;
+
         int client_fd = -1;
         string read_buffer;
- 
-        bool Connect();
+
+        [[nodiscard]] bool Connect();
         void Disconnect();
- 
-        bool SendAll   (const string& data);
-        bool FillBuffer();
-        bool ReadLine  (string& line);
-        bool ReadBytes (size_t count, string& out);
-        bool ReadReply (char& type, vector<op_string>& items, int depth = 0);
- 
-        op_vector<op_string> Execute       (const vector<string>& args, char& type);
-        op_LL                ExecuteInteger(const vector<string>& args, const string& caller);
-        op_string            ExecuteString (const vector<string>& args, const string& caller);
-        op_vector<string>    ExecuteList   (const vector<string>& args, const string& caller);
- 
-        bool ExpectOk(const vector<string>& args, const string& caller);
- 
+
+        [[nodiscard]] bool SendAll   (const string& data) const;
+        [[nodiscard]] bool FillBuffer();
+        [[nodiscard]] bool ReadLine  (string& line);
+        [[nodiscard]] bool ReadBytes (size_t count, string& out);
+        [[nodiscard]] bool ReadReply (char& type, vector<op_string>& items, int depth = 0);
+
+        [[nodiscard]] op_vector<op_string> Execute       (const vector<string>& args, char& type);
+        [[nodiscard]] op_LL                ExecuteInteger(const vector<string>& args, const string& caller);
+        [[nodiscard]] op_string            ExecuteString (const vector<string>& args, const string& caller);
+        [[nodiscard]] op_vector<string>    ExecuteList   (const vector<string>& args, const string& caller);
+
+        [[nodiscard]] bool ExpectOk(const vector<string>& args, const string& caller);
+
     public:
-        RESP_Handler(
+        explicit RESP_Handler(
             string host = "localhost",
             string port = "6379",
             string user = "",
@@ -60,43 +60,43 @@ class RESP_Handler {
             string db   = ""
         );
         ~RESP_Handler();
- 
+
         RESP_Handler           (const RESP_Handler&) = delete;
         RESP_Handler& operator=(const RESP_Handler&) = delete;
- 
-        bool IsConnected() const;
- 
-        op_vector<op_string> Command(const vector<string>& args);
- 
-        bool Auth();
-        bool Auth(const string& user, const string& pass);
-        bool Select(const string& db);
-        bool Ping();
- 
-        bool      Set(const string& key, const string& value);
-        op_string Get(const string& key);
-        bool      Del(const string& key);
- 
-        bool                                    HSet   (const string& key, const string& field, const string& value);
-        bool                                    HSet   (const string& key, const unordered_map<string, string>& fields);
-        op_string                               HGet   (const string& key, const string& field);
-        optional<unordered_map<string, string>> HGetAll(const string& key);
-        bool                                    HDel   (const string& key, const string& field);
- 
-        op_LL             LPush (const string& key, const vector<string>& values);
-        op_LL             RPush (const string& key, const vector<string>& values);
-        op_string         LPop  (const string& key);
-        op_string         RPop  (const string& key);
-        op_vector<string> LRange(const string& key, long long start = 0, long long stop = -1);
- 
-        op_LL                           SAdd     (const string& key, const vector<string>& members);
-        bool                            SRem     (const string& key, const string& member);
-        optional<bool>                  SIsMember(const string& key, const string& member);
-        optional<unordered_set<string>> SMembers (const string& key);
- 
-        bool                            ZAdd(const string& key, const string& member, double score);
-        bool                            ZRem(const string& key, const string& member);
-        optional<double>                ZScore(const string& key, const string& member);
-        op_vector<string>               ZRange(const string& key, long long start = 0, long long stop = -1);
-        op_vector<pair<string, double>> ZRangeWithScores(const string& key, long long start = 0, long long stop = -1);
+
+        [[nodiscard]] bool IsConnected() const;
+
+        [[nodiscard]] op_vector<op_string> Command(const vector<string>& args);
+
+        [[nodiscard]] bool Auth();
+        [[nodiscard]] bool Auth(const string& user, const string& pass);
+        [[nodiscard]] bool Select(const string& db);
+        [[nodiscard]] bool Ping();
+
+        [[nodiscard]] bool      Set(const string& key, const string& value);
+        [[nodiscard]] op_string Get(const string& key);
+        [[nodiscard]] bool      Del(const string& key);
+
+        [[nodiscard]] bool                                    HSet   (const string& key, const string& field, const string& value);
+        [[nodiscard]] bool                                    HSet   (const string& key, const unordered_map<string, string>& fields);
+        [[nodiscard]] op_string                               HGet   (const string& key, const string& field);
+        [[nodiscard]] optional<unordered_map<string, string>> HGetAll(const string& key);
+        [[nodiscard]] bool                                    HDel   (const string& key, const string& field);
+
+        [[nodiscard]] op_LL             LPush (const string& key, const vector<string>& values);
+        [[nodiscard]] op_LL             RPush (const string& key, const vector<string>& values);
+        [[nodiscard]] op_string         LPop  (const string& key);
+        [[nodiscard]] op_string         RPop  (const string& key);
+        [[nodiscard]] op_vector<string> LRange(const string& key, long long start = 0, long long stop = -1);
+
+        [[nodiscard]] op_LL                           SAdd     (const string& key, const vector<string>& members);
+        [[nodiscard]] bool                            SRem     (const string& key, const string& member);
+        [[nodiscard]] optional<bool>                  SIsMember(const string& key, const string& member);
+        [[nodiscard]] optional<unordered_set<string>> SMembers (const string& key);
+
+        [[nodiscard]] bool                            ZAdd(const string& key, const string& member, double score);
+        [[nodiscard]] bool                            ZRem(const string& key, const string& member);
+        [[nodiscard]] optional<double>                ZScore(const string& key, const string& member);
+        [[nodiscard]] op_vector<string>               ZRange(const string& key, long long start = 0, long long stop = -1);
+        [[nodiscard]] op_vector<pair<string, double>> ZRangeWithScores(const string& key, long long start = 0, long long stop = -1);
 };

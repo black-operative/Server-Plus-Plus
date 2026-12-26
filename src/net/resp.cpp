@@ -2,6 +2,7 @@
 #include <unistd.h>
 #include <charconv>
 #include <iostream>
+#include <utility>
 
 #include "net/resp.hpp"
 
@@ -24,7 +25,7 @@ bool ParseLength(const string& text, long long& out) {
         ec == std::errc() &&
         ptr == end;
 }
- 
+
 bool ParseScore(const string& text, double& out) {
     const char* end = text.data() + text.size();
 
@@ -38,7 +39,7 @@ bool ParseScore(const string& text, double& out) {
         ec == std::errc() &&
         ptr == end;
 }
- 
+
 string FormatScore(double score) {
     char text[32];
     
@@ -72,23 +73,23 @@ RESP_Handler::RESP_Handler(
     string user,
     string pass,
     string db
-) : host(host), port(port)
-  , user(user), pass(pass)
-  , db(db)
+) : host_(std::move(host)), port_(std::move(port))
+  , user_(std::move(user)), pass_(std::move(pass))
+  , db_(std::move(db))
 {
-    if (this->host.empty() || this->port.empty()) {
+    if (this->host_.empty() || this->port_.empty()) {
         cerr << "[RESP] @ RESP_Handler() : No Connection properties set, assuming 127.0.0.1:6379." 
              << endl;
-        if (this->host.empty()) this->host = "127.0.0.1";
-        if (this->port.empty()) this->port = "6379";
+        if (this->host_.empty()) this->host_ = "127.0.0.1";
+        if (this->port_.empty()) this->port_ = "6379";
     }
  
-    if (this->pass.empty()) {
+    if (this->pass_.empty()) {
         cerr << "[RESP] @ RESP_Handler() : Auth credentials empty, please execute RESP_Handler::Auth() if permissions aren't granted on open role."
              << endl;
     }
  
-    if (this->db.empty()) {
+    if (this->db_.empty()) {
         cerr << "[RESP] @ RESP_Handler() : No db option provided, assuming db0. Please use RESP_Handler::Select() to change."
              << endl;
     }
@@ -98,19 +99,19 @@ RESP_Handler::RESP_Handler(
     }
  
     // Failures are reported by Auth() and Select() themselves
-    if (!this->pass.empty() && !this->Auth()) {
+    if (!this->pass_.empty() && !this->Auth()) {
         this->Disconnect();
         return;
     }
  
-    if (!this->db.empty() && !this->Select(this->db)) {
+    if (!this->db_.empty() && !this->Select(this->db_)) {
         this->Disconnect();
         return;
     }
  
-    cout << "[RESP] : Connected to " << this->host << ":" << this->port
-         << " Database : " << (this->db.empty() ? "0" : this->db)
-         << " @ " << (this->user.empty() ? "default" : this->user)
+    cout << "[RESP] : Connected to " << this->host_ << ":" << this->port_
+         << " Database : " << (this->db_.empty() ? "0" : this->db_)
+         << " @ " << (this->user_.empty() ? "default" : this->user_)
          << endl;
 }
  
@@ -126,14 +127,14 @@ bool RESP_Handler::Connect() {
     addrinfo* results = nullptr;
 
     int status = ::getaddrinfo(
-        this->host.c_str(),
-        this->port.c_str(),
+        this->host_.c_str(),
+        this->port_.c_str(),
         &hints,
         &results
     );
 
     if (status != 0) {
-        cerr << "[RESP] @ RESP_Handler::Connect() : Failed to resolve " << this->host << ":" << this->port
+        cerr << "[RESP] @ RESP_Handler::Connect() : Failed to resolve " << this->host_ << ":" << this->port_
              << " : " << ::gai_strerror(status)
              << endl;
         return false;
@@ -159,7 +160,7 @@ bool RESP_Handler::Connect() {
     ::freeaddrinfo(results);
  
     if (this->client_fd < 0) {
-        cerr << "[RESP] @ RESP_Handler::Connect() : Failed to connect to server socket " << this->host << ":" << this->port
+        cerr << "[RESP] @ RESP_Handler::Connect() : Failed to connect to server socket " << this->host_ << ":" << this->port_
              << endl;
         return false;
     }
@@ -178,7 +179,7 @@ bool RESP_Handler::IsConnected() const {
     return this->client_fd >= 0;
 }
  
-bool RESP_Handler::SendAll(const string& data) {
+bool RESP_Handler::SendAll(const string& data) const {
     size_t sent = 0;
     while (sent < data.size()) {
         ssize_t n = ::send(
@@ -277,7 +278,7 @@ bool RESP_Handler::ReadBytes(size_t count, string& out) {
 bool RESP_Handler::ReadReply(
     char& type,
     vector<op_string>& items,
-    int depth
+    const int depth
 ) {
     string line;
     if (!this->ReadLine(line)) {
@@ -472,17 +473,17 @@ bool RESP_Handler::ExpectOk(
 }
  
 bool RESP_Handler::Auth() {
-    if (this->pass.empty()) {
+    if (this->pass_.empty()) {
         cerr << "[RESP] @ RESP_Handler::Auth() : No password set"
              << endl;
         return false;
     }
  
     vector<string> args { "AUTH" };
-    if (!this->user.empty()) {
-        args.push_back(this->user);
+    if (!this->user_.empty()) {
+        args.push_back(this->user_);
     }
-    args.push_back(this->pass);
+    args.push_back(this->pass_);
  
     return this->ExpectOk(
         args,
@@ -491,14 +492,14 @@ bool RESP_Handler::Auth() {
 }
  
 bool RESP_Handler::Auth(const string& user, const string& pass) {
-    const string old_user = this->user;
-    const string old_pass = this->pass;
+    const string old_user = this->user_;
+    const string old_pass = this->pass_;
 
-    this->user = user;
-    this->pass = pass;
+    this->user_ = user;
+    this->pass_ = pass;
     if (!this->Auth()) {
-        this->user = old_user;
-        this->pass = old_pass;
+        this->user_ = old_user;
+        this->pass_ = old_pass;
         return false;
     }
     return true;
@@ -508,7 +509,7 @@ bool RESP_Handler::Select(const string& db) {
     if (!this->ExpectOk({ "SELECT", db }, "Select")) {
         return false;
     }
-    this->db = db;
+    this->db_ = db;
     return true;
 }
  

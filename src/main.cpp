@@ -8,12 +8,12 @@
 using std::stoi;
 using std::cerr;
 
-int main(int argc, char** argv) {
-    int port    = 4001;
-    int threads = 4;
+int main() {
+    uint16_t port    = 4001;
+    size_t   threads = 4;
     
-    string valkey_user     = "";
-    string valkey_password = ""; 
+    string valkey_user;
+    string valkey_password;
 
     try {
         auto p = getValue("PORT");
@@ -21,8 +21,8 @@ int main(int argc, char** argv) {
         auto vu = getValue("VALKEY_USER");
         auto vp = getValue("VALKEY_PASS");
         
-        if (!p.empty()) port             = stoi(p);
-        if (!t.empty()) threads          = stoi(t);
+        if (!p.empty())  port            = static_cast<uint16_t>(stoi(p));
+        if (!t.empty())  threads         = static_cast<uint16_t>(stoi(t));
         if (!vu.empty()) valkey_user     = vu;
         if (!vp.empty()) valkey_password = vp;
     } catch (const std::exception& e) {
@@ -38,15 +38,10 @@ int main(int argc, char** argv) {
         "0"
     );
     if (valkey.Ping()) {
-        valkey.Set(
-            "greeting",
-            "Hello from Server++ !"
-        );
-
-        auto greeting = valkey.Get("greeting");
-        if (greeting) {
-            std::cout << "[RESP] : greeting = " << *greeting
-                      << std::endl;
+        if (!valkey.Set("greeting", "Hello from Server++ !")) {
+            std::cerr << "[RESP] : failed to set greeting\n";
+        } else if (auto greeting = valkey.Get("greeting")) {
+            std::cout << "[RESP] : greeting = " << *greeting << '\n';
         }
     }
 
@@ -57,7 +52,7 @@ int main(int argc, char** argv) {
     r.GET(
         "/",
         [] (
-            const http_request& req,
+            const http_request&,
                   http_response& res,
             const route_parameters&
         ) {
@@ -96,7 +91,7 @@ int main(int argc, char** argv) {
         ) {
             res.status_code = 200;
             res.status_txt  = "OK";
-            res.body        = "{\"msg\":\"hello\"}";
+            res.body        = R"({"msg":"hello"})";
             res.headers["Content-Type"] = "application/json";
         }
     );

@@ -29,25 +29,25 @@ class Router {
     public:
         Router();
 
-        void GET    (const string& path, route_handler handler);
-        void POST   (const string& path, route_handler handler);
-        void PUT    (const string& path, route_handler handler);
-        void DELETE (const string& path, route_handler handler);
-        void PATCH  (const string& path, route_handler handler);
-        void OPTIONS(const string& path, route_handler handler);
+        void GET    (const string& path, const route_handler& handler);
+        void POST   (const string& path, const route_handler& handler);
+        void PUT    (const string& path, const route_handler& handler);
+        void DELETE (const string& path, const route_handler& handler);
+        void PATCH  (const string& path, const route_handler& handler);
+        void OPTIONS(const string& path, const route_handler& handler);
         
         void route(
             const string& method, 
             const string& path, 
-            route_handler handler
+            const route_handler& handler
         );
 
-        void use(middleware m);
+        void use(const middleware &m);
 
-        void set_not_found(route_handler handler);
-        void set_error    (route_handler handler);
+        void set_not_found(const route_handler& handler);
+        void set_error    (const route_handler& handler);
         
-        void handle(const http_request& req, http_response& res);
+        void handle(const http_request& req, http_response& res) const;
 
         static string path_to_regex(
             const string&   path,

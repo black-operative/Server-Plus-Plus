@@ -2,22 +2,23 @@
 #include "../../include/net/router.hpp"
 
 #include <regex>
+#include <utility>
 
 using std::regex_match;
 using std::smatch;
 
 Route::Route(
-    const string& method,
+          string  method,
     const string& path,
-    route_handler& handler
+    route_handler handler
 ) : 
-    method(method), 
-    handler(handler) 
+    method_(std::move(method)),
+    handler_(std::move(handler))
 {
-    path_pattern = regex(
+    this->path_pattern_ = regex(
         Router::path_to_regex(
             path, 
-            param_names
+            this->param_names_
         )
     );
 }
@@ -27,19 +28,19 @@ bool Route::match(
     const string& path,
     route_parameters& params
 ) const {
-    if (this->method != method) return false;
+    if (this->method_ != method) return false;
 
     smatch matches;
     if (
         !regex_match(
             path,
             matches,
-            path_pattern
+            this->path_pattern_
         )
     ) return false;
 
-    for (size_t i = 0; i < param_names.size(); i++) {
-        params[param_names[i]] = matches[i + 1].str();
+    for (size_t i = 0; i < this->param_names_.size(); i++) {
+        params[this->param_names_[i]] = matches[i + 1].str();
     }
 
     return true;
@@ -54,12 +55,12 @@ bool Route::path_matches(
         !regex_match(
             path,
             matches,
-            path_pattern
+            this->path_pattern_
         )
     ) return false;
 
-    for (size_t i = 0; i < param_names.size(); i++) {
-        params[param_names[i]] = matches[i + 1].str();
+    for (size_t i = 0; i < this->param_names_.size(); i++) {
+        params[this->param_names_[i]] = matches[i + 1].str();
     }
 
     return true;
