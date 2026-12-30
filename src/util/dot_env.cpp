@@ -9,10 +9,10 @@ using std::getline;
 using std::ifstream;
 
 static inline string trim(const string& s) {
-    size_t start = s.find_first_not_of(" \t\r\n");
+    const size_t start = s.find_first_not_of(" \t\r\n");
     if (start == string::npos) return "";
 
-    size_t end = s.find_last_not_of(" \t\r\n");
+    const size_t end = s.find_last_not_of(" \t\r\n");
     return s.substr(start, end - start + 1);
 }
 

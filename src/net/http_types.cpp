@@ -103,7 +103,7 @@ string http_response::toString() const {
     }
     
     if (
-        headers.count("Content-Length") == 0 && 
+        !headers.contains("Content-Length") &&
         !body.empty()
     ) {
         result += 

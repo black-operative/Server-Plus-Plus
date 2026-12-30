@@ -6,10 +6,10 @@ using std::mutex;
 using std::stop_token;
 using std::unique_lock;
 
-Thread_Pool::Thread_Pool(size_t threads) {
+Thread_Pool::Thread_Pool(const size_t threads) {
     for (size_t i = 0; i < threads; i++) {
         workers.emplace_back(
-            [this] (stop_token st){
+            [this] (const stop_token &st){
                 while (true) {
                     function<void()> task;
 
@@ -20,8 +20,8 @@ Thread_Pool::Thread_Pool(size_t threads) {
                         /* 
                          * Thread will wait until task appears or pool is closed 
                          * (stop_token will handle the later part)
-                         */ 
-                        bool success = this->condition.wait(
+                         */
+                        const bool success = this->condition.wait(
                             lock,
                             st,
                             [this] { 

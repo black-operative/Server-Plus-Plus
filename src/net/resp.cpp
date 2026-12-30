@@ -12,7 +12,7 @@ using std::endl;
 using std::to_chars;
 using std::from_chars;
 
-bool ParseLength(const string& text, long long& out) {
+static bool ParseLength(const string& text, long long& out) {
     const char* end = text.data() + text.size();
     
     auto [ptr, ec] = from_chars(
@@ -26,7 +26,7 @@ bool ParseLength(const string& text, long long& out) {
         ptr == end;
 }
 
-bool ParseScore(const string& text, double& out) {
+static bool ParseScore(const string& text, double& out) {
     const char* end = text.data() + text.size();
 
     auto [ptr, ec] = from_chars(
@@ -40,10 +40,10 @@ bool ParseScore(const string& text, double& out) {
         ptr == end;
 }
 
-string FormatScore(double score) {
+static string FormatScore(const double score) {
     char text[32];
-    
-    auto result = to_chars(
+
+    const auto result = to_chars(
         text,
         text + sizeof(text),
         score
@@ -54,8 +54,8 @@ string FormatScore(double score) {
         result.ptr
     );
 }
- 
-vector<string> WithArgs(
+
+static vector<string> WithArgs(
           vector<string> head, 
     const vector<string>& tail
 ) {
@@ -251,7 +251,7 @@ bool RESP_Handler::ReadLine(string& line) {
 }
  
 // Reads count bytes of bulk data plus the trailing CRLF
-bool RESP_Handler::ReadBytes(size_t count, string& out) {
+bool RESP_Handler::ReadBytes(const size_t count, string& out) {
     while (this->read_buffer.size() < count + 2) {
         if (!this->FillBuffer()) {
             return false;
@@ -333,6 +333,7 @@ bool RESP_Handler::ReadReply(
                 }
             }
             return true;
+        default: ;
     }
  
     cerr << "[RESP] @ RESP_Handler::ReadReply() : Malformed reply"
@@ -429,7 +430,7 @@ optional<vector<string>> RESP_Handler::ExecuteList(
 ) {
     char type = 0;
 
-    auto items = this->Execute(
+    const auto items = this->Execute(
         args,
         type
     );
@@ -459,7 +460,7 @@ bool RESP_Handler::ExpectOk(
 ) {
     char type = 0;
 
-    auto items = this->Execute(
+    const auto items = this->Execute(
         args,
         type
     );
@@ -516,7 +517,7 @@ bool RESP_Handler::Select(const string& db) {
 bool RESP_Handler::Ping() {
     char type = 0;
 
-    auto items = this->Execute(
+    const auto items = this->Execute(
         { "PING" },
         type
     );
