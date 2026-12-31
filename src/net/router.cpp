@@ -1,5 +1,12 @@
 #include "../../include/net/router.hpp"
 
+#include <iostream>
+#include <exception>
+
+using std::cerr;
+using std::endl;
+using std::exception;
+
 Router::Router() {
     this->not_found_handler = [] (
         const http_request&,
@@ -203,8 +210,15 @@ void Router::handle(const http_request& req, http_response& res) const {
         // No route matched
         not_found_handler(req, res, params);
         
-    } catch (...) {
+    } catch (const exception& e) {
+        cerr << "[ROUTER] @handle() : " << req.method << ' ' << req.path
+             << " : " << e.what() << endl;
+
         const route_parameters empty_params;
-        error_handler(req, res, empty_params);
+        error_handler(
+            req,
+            res,
+            empty_params
+        );
     }
 }
