@@ -1,10 +1,10 @@
 #include "db/providers/postgres.hpp"
 
 #include <iostream>
+#include <optional>
 
 using std::endl;
 using std::cout;
-using std::cerr;
 using std::nullopt;
 using std::lock_guard;
 using std::unique_lock;
@@ -104,9 +104,6 @@ Postgres_Database:: Postgres_Database(
         " password=" + Quote(password) +
         " connect_timeout=10";
 
-    cout << options_ << endl;
-    std::cin.get();
-
     if (pool_size <= 0) {
         throw std::invalid_argument("\n[PG_DATABASE] : pool_size must be > 0.");
     }
@@ -117,7 +114,7 @@ Postgres_Database:: Postgres_Database(
             make_unique<pqxx::connection>(options_)
         );
     }
-    std::cout << "\n[PG_DATABASE] : Setup complete with " << pool_size << " connections." << endl;
+    cout << "\n[PG_DATABASE] : Setup complete with " << pool_size << " connections." << endl;
 }
 
 void Postgres_Database::Execute(
@@ -154,6 +151,8 @@ optional<Row> Postgres_Database::QueryRow(
     const stop_token&     stop
 ) {
     const pqxx::result res = Run(query, args, stop);
+    if (res.empty())
+        return nullopt;
 
     Row row = ToRow(static_cast<pqxx::row>(res[0]));
     if (row.empty())

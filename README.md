@@ -17,7 +17,7 @@
 =================================================================================
 ```
 
-Server++ — A Minimal, demo-ready HTTP server framework written in modern C++ (C++20). Provides routing, middleware support, a small `.env` config reader, and a built-in Valkey / Redis client. Great for demos showing a C++ REST backend without heavy dependencies.
+Server++ — A Minimal, demo-ready HTTP server framework written in modern C++ (C++20). Provides routing, middleware support, a small `.env` config reader, a built-in Valkey / Redis client, and a relational database abstraction with a pooled PostgreSQL provider. Great for demos showing a C++ REST backend without heavy dependencies.
 
 ---
 
@@ -42,6 +42,9 @@ Server++ — A Minimal, demo-ready HTTP server framework written in modern C++ (
 - Dependency-free RESP client (`RESP_Handler`) for [Valkey](https://valkey.io/) / [Redis](https://redis.io/), for caching and shared state
   - Strings, hashes, lists, sets and sorted sets, plus any other command via `Command`
   - `AUTH` and database selection on connect
+- Relational database abstraction (`Database`) with CMake-selectable backend (`SERVER_DB_PROVIDER`)
+  - Pooled [PostgreSQL](https://www.postgresql.org/) provider (`Postgres_Database`) backed by `libpqxx`, with `std::stop_token`-aware connection leasing and parameterized queries
+  - CMake build pre-wired for `NONE`, `POSTGRES` (default), and upcoming `MYSQL`, `MARIADB` and `SQLITE` providers
 - Small surface area — easy to wire into DAOs and business logic
 
 ---
@@ -63,6 +66,8 @@ Server++ — A Minimal, demo-ready HTTP server framework written in modern C++ (
 - `include/net/http_types.hpp` + `src/net/http_types.cpp` — request/response
 - `include/util/dot_env.hpp` + `src/util/dot_env.cpp` — `.env` reader
 - `include/net/resp.hpp` + `src/net/resp.cpp` — RESP client for Valkey / Redis
+- `include/db/database.hpp` — abstract `Database` interface (`Execute`, `Query`, `QueryRow`)
+- `include/db/providers/postgres.hpp` + `src/db/providers/postgres.cpp` — `libpqxx`-backed PostgreSQL provider with connection pooling
 - `src/main.cpp` — minimal demo wiring
 
 ---
@@ -81,19 +86,53 @@ THREADS=4
 # Optional Valkey / Redis credentials, leave them out if your server has no auth
 VALKEY_USER=<USERNAME>
 VALKEY_PASS=<PASSWORD>
+
+# Database connection settings
+DB_HOST=<HOST_URL>
+DB_PORT=<DB_PORT>
+DB_USER=<USERNAME>
+DB_PASS=<PASSWORD>
+DB_NAME=<DB_NAME>
 ```
 
 `.env.example` lists the same keys. If you copy it, replace or delete every `<...>` placeholder.
 
-The demo in `src/main.cpp` also tries a Valkey / Redis server on `localhost:6379`. The server is optional: without one, the connection errors are logged and the HTTP server still starts.
+The demo in `src/main.cpp` tries a Valkey / Redis server on `localhost:6379` and (when built with `-DSERVER_DB_PROVIDER=POSTGRES`) connects `Postgres_Database` using the `DB_*` keys for `GET /health`. Both services are optional at startup: without them, connection errors are logged and the HTTP server still starts (`GET /health` reports `503` with `"db":"down"`, or `200` with `"db":"disabled"` when built with `-DSERVER_DB_PROVIDER=NONE`).
 
 ### Build
 
 ```bash
 mkdir -p build
-cmake -S . -B build
+cmake -S . -B build -DSERVER_DB_PROVIDER=POSTGRES
 cmake --build build --target Server++
 ```
+
+#### CMake options
+
+`SERVER_DB_PROVIDER` (case-insensitive, default `POSTGRES`) selects which database backend is compiled and linked, and defines the matching `SERVER_DB_<PROVIDER>` macro on the `Server++` target:
+
+| `SERVER_DB_PROVIDER` | Status  | Dependency lookup                                                                                    | Macro                |
+| -------------------- | ------- | ---------------------------------------------------------------------------------------------------- | -------------------- |
+| `NONE`               | Ready   | No RDBMS provider compiled or linked                                                                 | *(none)*             |
+| `POSTGRES` (default) | Ready   | System `libpqxx` 7.10+, or fetched automatically via `FetchContent` (`7.10.1`; needs system `libpq`) | `SERVER_DB_POSTGRES` |
+| `MYSQL`              | Planned | `pkg-config` (`mysqlclient`)                                                                         | `SERVER_DB_MYSQL`    |
+| `MARIADB`            | Planned | `pkg-config` (`libmariadb`)                                                                          | `SERVER_DB_MARIADB`  |
+| `SQLITE`             | Planned | CMake `FindSQLite3` (`SQLite::SQLite3`)                                                              | `SERVER_DB_SQLITE`   |
+
+Build configurations (`Debug` is the default; `Release` and `RelWithDebInfo` enable `-O2`, `_FORTIFY_SOURCE=2`, stack protectors and full RELRO):
+
+```bash
+# Debug
+cmake -B build-debug -DSERVER_DB_PROVIDER=POSTGRES && cmake --build build-debug
+
+# Release (fortified + stack-protected)
+cmake -B build-release -DCMAKE_BUILD_TYPE=Release -DSERVER_DB_PROVIDER=POSTGRES && cmake --build build-release
+
+# RelWithDebInfo (production-like + symbols)
+cmake -B build-relwithdebinfo -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSERVER_DB_PROVIDER=POSTGRES && cmake --build build-relwithdebinfo
+```
+
+Pass `-DSERVER_WARNINGS_AS_ERRORS=ON` to promote compiler warnings to errors (`-Werror`). Provider includes and setup in `src/main.cpp` are guarded with `#ifdef SERVER_DB_POSTGRES`, so `-DSERVER_DB_PROVIDER=NONE` builds out of the box.
 
 ### Run
 
@@ -105,6 +144,7 @@ cmake --build build --target Server++
 
 ```bash
 curl http://localhost:4001/
+curl http://localhost:4001/health
 ```
 
 ## Example usage (copy/paste)
@@ -335,6 +375,156 @@ int main() {
 - No TLS support, so keep the server on localhost or a trusted network.
 - Failures are logged to `stderr` with an `[RESP]` prefix.
 
+## PostgreSQL (Database provider)
+
+`Postgres_Database` implements the abstract `Database` interface (`include/db/database.hpp`) on top of `libpqxx`. It is compiled into `Server++` when `SERVER_DB_PROVIDER` is `POSTGRES` (the default), which also defines `SERVER_DB_POSTGRES`.
+
+### Connect and query
+
+Parameterized queries use PostgreSQL positional placeholders (`$1`, `$2`, ...) with values passed in `args`. Pass a `std::stop_token` (or `{}` when cancellation isn't needed) as the third argument.
+
+```cpp
+#include <iostream>
+
+#include "db/providers/postgres.hpp"
+#include "util/dot_env.hpp"
+
+using std::cout;
+
+int main() {
+    Postgres_Database pg_db(
+        getValue("DB_USER"),
+        getValue("DB_PASS"),
+        getValue("DB_NAME"),
+        getValue("DB_HOST"),
+        getValue("DB_PORT"),
+        4
+    );
+
+    // DDL / DML without result rows
+    pg_db.Execute(
+        "INSERT INTO users (name, role) VALUES ($1, $2);",
+        { "Ada", "admin" },
+        {}
+    );
+
+    // Single row lookup
+    if (
+        auto user = pg_db.QueryRow(
+            "SELECT id, name, role FROM users WHERE name = $1;",
+            { "Ada" },
+            {}
+        )
+    ) {
+        for (const auto& [column, value] : *user) {
+            cout << column << " = " << value << '\n';
+        }
+    }
+
+    // Multi-row query
+    const auto rows = pg_db.Query(
+        "SELECT * FROM users;",
+        {},
+        {}
+    );
+    cout << "Total rows: " << rows.size() << '\n';
+
+    return 0;
+}
+```
+
+### Querying in a route handler
+
+Unlike `RESP_Handler`, `Postgres_Database` **is thread-safe**: it holds a fixed-size pool of `pqxx::connection` instances and leases one per call under an internal mutex, so a single instance (or polymorphic `unique_ptr<Database>`) can be captured by reference across route handlers running on the worker pool.
+
+```cpp
+#include <iostream>
+#include <memory>
+
+#include "db/database.hpp"
+#ifdef SERVER_DB_POSTGRES
+    #include "db/providers/postgres.hpp"
+#endif
+#include "net/server.hpp"
+#include "util/dot_env.hpp"
+
+using std::cerr;
+using std::unique_ptr;
+using std::make_unique;
+
+int main() {
+    unique_ptr<Database> db;
+
+    #ifdef SERVER_DB_POSTGRES
+        try {
+            db = make_unique<Postgres_Database>(
+                getValue("DB_USER"),
+                getValue("DB_PASS"),
+                getValue("DB_NAME"),
+                getValue("DB_HOST"),
+                getValue("DB_PORT")
+            );
+        } catch (const std::exception& e) {
+            cerr << "\n[PG_DATABASE] : Connection failed: " << e.what() << '\n';
+        }
+    #endif
+
+    Server server(4001, 4);
+    auto& r = server.get_router();
+
+    r.GET(
+        "/health",
+        [&db] (
+            const http_request&,
+                  http_response& res,
+            const route_parameters&
+        ) {
+            string db_status = "disabled";
+            bool   healthy   = true;
+
+            #if defined(SERVER_DB_POSTGRES) || defined(SERVER_DB_MYSQL) || \
+                defined(SERVER_DB_MARIADB)  || defined(SERVER_DB_SQLITE)
+                if (!db) {
+                    db_status = "down";
+                    healthy   = false;
+                } else {
+                    try {
+                        const auto row = db->QueryRow(
+                            "SELECT 1 AS ok;",
+                            {},
+                            {}
+                        );
+                        db_status = row ? "up" : "down";
+                        healthy   = row.has_value();
+                    } catch (const std::exception&) {
+                        db_status = "down";
+                        healthy   = false;
+                    }
+                }
+            #endif
+
+            res.status_code = healthy ? 200 : 503;
+            res.status_txt  = healthy ? "OK" : "Service Unavailable";
+            res.body        = R"({"server":"up","db":")" + db_status + R"("})";
+
+            res.headers["Content-Type"] = "application/json";
+        }
+    );
+
+    server.start();
+    return 0;
+}
+```
+
+### Connection & pool behaviour
+
+- The constructor eagerly opens `pool_size` connections (default `4`, `connect_timeout=10`). It **throws** `std::invalid_argument` if `pool_size == 0`, or a `pqxx` exception if PostgreSQL is unreachable or rejects the credentials.
+- Each `Execute`, `Query` or `QueryRow` call acquires an RAII `Lease` from the idle pool, runs the statement inside a `pqxx::work` transaction, commits, and returns the connection to the pool on scope exit.
+- When all connections are busy, callers block on a `std::condition_variable_any` until one is returned or `stop.stop_requested()` fires (which throws `std::runtime_error` with `[PG_DATABASE] : Database Call Cancelled.`).
+- If a leased connection is no longer open, `Lease::get_connection()` transparently recreates it using the stored connection options before running the transaction.
+- `Row` is `unordered_map<string, string>`. SQL `NULL` fields are omitted from a `Row`; non-null fields are stored as their text representation.
+- Pool lifecycle messages use the `[PG_DATABASE]` prefix.
+
 ## API Reference (essential)
 
 ### Server
@@ -412,6 +602,20 @@ Methods returning `optional` give `nullopt` on failure. Single-value reads (`Get
 - `Command(args)` — run any request/reply command, e.g. `Command({ "EXPIRE", "greeting", "60" })`; returns `optional<vector<optional<string>>>`
   - A single value or integer is one element, a null is a `nullopt` element, and nested arrays are flattened
   - Not for `SUBSCRIBE` / `MONITOR` style commands that stream replies
+
+### Database & Postgres_Database
+
+`Row` is an alias for `unordered_map<string, string>` (column name to text value, with SQL `NULL` columns omitted).
+
+#### Database (`include/db/database.hpp`)
+
+- `Execute(query, args, stop)` — execute a parameterized statement without returning rows
+- `Query(query, args, stop)` — execute a query and return all matching rows as `vector<Row>`
+- `QueryRow(query, args, stop)` — execute a query and return the first row as `optional<Row>` (`nullopt` when no rows match or all columns are `NULL`)
+
+#### Postgres_Database (`include/db/providers/postgres.hpp`)
+
+- `Postgres_Database(username, password, database, host = "localhost", port = "5432", pool_size = 4)` — opens `pool_size` pooled PostgreSQL connections on construction; available when built with `-DSERVER_DB_PROVIDER=POSTGRES` (`SERVER_DB_POSTGRES`)
 
 ## Routes & Parameter Examples
 
